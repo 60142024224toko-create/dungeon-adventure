@@ -44,20 +44,26 @@ h2{font-size:15px;color:var(--gold);margin:4px 0 10px}.log{height:175px;overflow
 <script>
 (()=>{
 const cvs=document.getElementById('game'),ctx=cvs.getContext('2d'),W=16,H=11,T=40;
-let map=[],player,enemies=[],stairs,level=1,floor=1,xp=0,gold=0,potions=2,kills=0,turn=0,ended=false;
+let map=[],safePath=[],player,enemies=[],stairs,level=1,floor=1,xp=0,gold=0,potions=2,kills=0,turn=0,ended=false;
 const $=id=>document.getElementById(id);
 const rand=n=>Math.floor(Math.random()*n);
 function say(s){const p=document.createElement('p');p.textContent=s;$('log').prepend(p)}
-function stats(){ $('level').textContent=level;$('floor').textContent=floor+' F';$('hp').textContent=player.hp+' / '+player.maxHp;$('hpbar').style.width=(100*player.hp/player.maxHp)+'%';$('xp').textContent=xp+' / '+(level*20);$('atk').textContent=player.atk;$('gold').textContent=gold+' G';$('gold2').textContent=gold;$('potions').textContent=potions;$('kills').textContent=kills;$('potion').disabled=potions<=0||player.hp===player.maxHp||ended;$('attack').disabled=ended;$('descend').disabled=ended||player.x!==stairs.x||player.y!==stairs.y}
+function stats(){ $('level').textContent=level;$('floor').textContent=floor+' F';$('hp').textContent=player.hp+' / '+player.maxHp;$('hpbar').style.width=(100*player.hp/player.maxHp)+'%';$('xp').textContent=xp+' / '+(level*20);$('atk').textContent=player.atk;$('gold').textContent=gold+' G';$('gold2').textContent=gold;$('potions').textContent=potions;$('kills').textContent=kills;$('potion').disabled=ended;$('attack').disabled=ended;$('descend').disabled=ended}
 function carve(x,y){if(x>0&&y>0&&x<W-1&&y<H-1)map[y][x]=0}
-function onSafePath(x,y){return (y===1&&x>=1&&x<=W-2)||(x===W-2&&y>=1&&y<=H-2)}
+function onSafePath(x,y){return !!safePath[y]?.[x]}
 function makeFloor(){map=Array.from({length:H},()=>Array(W).fill(1));let x=1,y=1;carve(x,y);for(let i=0;i<115;i++){const d=[[1,0],[-1,0],[0,1],[0,-1]][rand(4)];x=Math.max(1,Math.min(W-2,x+d[0]));y=Math.max(1,Math.min(H-2,y+d[1]));carve(x,y)}for(let i=0;i<7;i++){let rx=1+rand(W-2),ry=1+rand(H-2);for(let yy=ry;yy<Math.min(H-1,ry+2);yy++)for(let xx=rx;xx<Math.min(W-1,rx+3);xx++)carve(xx,yy)}
 player={x:1,y:1,hp:player?.hp??30,maxHp:player?.maxHp??30,atk:player?.atk??6};carve(1,1);
 stairs={x:W-2,y:H-2};carve(stairs.x,stairs.y);
-// 出発地点から階段までの安全な一本道を確保する
-// 先に横へ進み、その後まっすぐ下るL字通路
-for(let px=1;px<=stairs.x;px++)carve(px,1);
-for(let py=1;py<=stairs.y;py++)carve(stairs.x,py);
+// 階ごとに形が変わる、スタートから階段までの確実な通路を作る
+safePath=Array.from({length:H},()=>Array(W).fill(false));
+let steps=[];
+for(let i=1;i<stairs.x;i++)steps.push([1,0]);
+for(let i=1;i<stairs.y;i++)steps.push([0,1]);
+// 右・下の進行順をランダムに混ぜて、階ごとに異なる曲がり道にする
+for(let i=steps.length-1;i>0;i--){let j=rand(i+1);[steps[i],steps[j]]=[steps[j],steps[i]]}
+x=1;y=1;carve(x,y);safePath[y][x]=true;
+for(const [dx,dy] of steps){x+=dx;y+=dy;carve(x,y);safePath[y][x]=true}
+carve(stairs.x,stairs.y);safePath[stairs.y][stairs.x]=true;
 enemies=[];let count=3+Math.min(floor,5);for(let i=0;i<count;i++){let ex,ey,tries=0;do{ex=1+rand(W-2);ey=1+rand(H-2);tries++}while((map[ey][ex]||onSafePath(ex,ey)||Math.abs(ex-1)+Math.abs(ey-1)<5||enemies.some(e=>e.x===ex&&e.y===ey))&&tries<200);if(tries<200)enemies.push({x:ex,y:ey,hp:8+floor*3,max:8+floor*3,atk:2+Math.floor(floor/2)})}
 draw();stats()}
 function draw(){ctx.clearRect(0,0,cvs.width,cvs.height);for(let y=0;y<H;y++)for(let x=0;x<W;x++){let px=x*T,py=y*T;ctx.fillStyle=map[y][x]?'#242c3a':'#41404a';ctx.fillRect(px,py,T,T);ctx.strokeStyle=map[y][x]?'#30394a':'#4c4b55';ctx.strokeRect(px,py,T,T);if(!map[y][x]){ctx.fillStyle='#393844';ctx.fillRect(px+4,py+4,3,3)}}ctx.font='28px serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('▼',stairs.x*T+20,stairs.y*T+20);for(const e of enemies){ctx.fillText('👾',e.x*T+20,e.y*T+19);ctx.fillStyle='#111';ctx.fillRect(e.x*T+5,e.y*T+4,30,4);ctx.fillStyle='#e35d67';ctx.fillRect(e.x*T+5,e.y*T+4,30*e.hp/e.max,4)}ctx.fillText('🧙',player.x*T+20,player.y*T+20)}
@@ -69,7 +75,7 @@ if(map[ny][nx]){say('壁がある。別の方向へ進もう。');return}
 if(enemyAt(nx,ny)){attack(dx,dy);return}player.x=nx;player.y=ny;turn++;enemyTurn();draw();stats()}
 function attack(dx=0,dy=0){if(ended)return;let targets=enemies.filter(e=>Math.abs(e.x-player.x)+Math.abs(e.y-player.y)===1);if(!targets.length){say('攻撃が届かない！');return}let e=targets[0];e.hp-=player.atk;say('敵に'+player.atk+'ダメージ！');if(e.hp<=0){enemies=enemies.filter(v=>v!==e);let gain=8+floor*3;xp+=gain;let loot=3+rand(7);gold+=loot;kills++;say('敵を倒した！ EXP '+gain+' / '+loot+' G を獲得');if(xp>=level*20){xp-=level*20;level++;player.maxHp+=5;player.hp=player.maxHp;player.atk+=2;say('レベルアップ！ 最大HPと攻撃力が上がった！')}}turn++;enemyTurn();draw();stats()}
 function enemyTurn(){for(const e of enemies){let dx=player.x-e.x,dy=player.y-e.y,dist=Math.abs(dx)+Math.abs(dy);if(dist===1){let dmg=Math.max(1,e.atk);player.hp-=dmg;say('敵の攻撃！ '+dmg+' ダメージ');if(player.hp<=0){player.hp=0;ended=true;say('力尽きてしまった……。「最初から」で再挑戦しよう。');break}}else if(dist<7){let sx=Math.sign(dx),sy=Math.sign(dy);let opts=Math.abs(dx)>Math.abs(dy)?[[sx,0],[0,sy]]:[[0,sy],[sx,0]];for(const [mx,my] of opts){let nx=e.x+mx,ny=e.y+my;if(map[ny]?.[nx]===0&&!onSafePath(nx,ny)&&!enemyAt(nx,ny)&&!(nx===player.x&&ny===player.y)){e.x=nx;e.y=ny;break}}}}}
-function potion(){if(ended||potions<=0||player.hp===player.maxHp)return;potions--;let heal=Math.min(15,player.maxHp-player.hp);player.hp+=heal;say('回復薬を使った。HPが'+heal+'回復！');turn++;enemyTurn();draw();stats()}
+function potion(){if(ended)return;if(potions<=0){say('回復薬を持っていない！');return}if(player.hp===player.maxHp){say('HPは満タンだ！');return}potions--;let heal=Math.min(15,player.maxHp-player.hp);player.hp+=heal;say('回復薬を使った。HPが'+heal+'回復！');turn++;enemyTurn();draw();stats()}
 function descend(){if(ended)return;if(player.x!==stairs.x||player.y!==stairs.y){say('階段の上まで移動しよう');return}floor++;say(floor+'階へ進んだ！ 敵が強くなっている……');makeFloor()}
 function restart(){level=1;floor=1;xp=0;gold=0;potions=2;kills=0;ended=false;player={x:1,y:1,hp:30,maxHp:30,atk:6};$('log').innerHTML='<p>新たな冒険が始まった！</p>';makeFloor()}
 document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' ','e','q'].includes(k))e.preventDefault();if(k==='arrowup'||k==='w')move(0,-1);if(k==='arrowdown'||k==='s')move(0,1);if(k==='arrowleft'||k==='a')move(-1,0);if(k==='arrowright'||k==='d')move(1,0);if(k===' ')attack();if(k==='e'||k==='enter')descend();if(k==='q')potion()});
