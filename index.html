@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>深淵の探索者 | Dungeon Adventure</title>
+<style>
+:root{color-scheme:dark;--bg:#10131d;--panel:#1b2232;--line:#39445d;--gold:#f3c969;--text:#edf1f7;--muted:#aab4c7}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#202b40,#0d1018 70%);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;padding:18px}
+main{max-width:920px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+h1{font-size:clamp(22px,4vw,34px);margin:0;color:var(--gold);letter-spacing:.04em}.sub{color:var(--muted);font-size:13px}
+.layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(230px,.8fr);gap:14px}
+.panel{background:#171e2cdd;border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:0 12px 32px #0005}
+canvas{display:block;width:100%;height:auto;image-rendering:pixelated;background:#10151d;border-radius:8px;border:1px solid #414b60}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}.stat{background:#0f1521;border:1px solid #303b50;border-radius:9px;padding:9px;font-size:13px}.stat b{display:block;color:var(--gold);font-size:17px;margin-top:2px}
+.bar{height:9px;background:#333b4d;border-radius:9px;overflow:hidden;margin-top:6px}.bar span{display:block;height:100%;background:#dc5b68;width:100%}
+h2{font-size:15px;color:var(--gold);margin:4px 0 10px}.log{height:175px;overflow:auto;font-size:13px;line-height:1.6;color:#d1d9e7;background:#0d131e;border-radius:8px;padding:9px}.log p{margin:0 0 5px}
+.actions{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}button{border:1px solid #596985;background:#29364c;color:white;border-radius:9px;padding:10px 12px;font:inherit;font-weight:650;cursor:pointer}button:hover{background:#3b4b67}button:disabled{opacity:.4;cursor:not-allowed}.primary{background:#6b4c1d;border-color:#b88a39}.primary:hover{background:#896326}
+.dpad{display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,42px);gap:5px;justify-content:center;margin:12px auto 0}.dpad button{padding:4px;font-size:18px}.dpad .up{grid-column:2}.dpad .left{grid-column:1;grid-row:2}.dpad .down{grid-column:2;grid-row:2}.dpad .right{grid-column:3;grid-row:2}
+.help{color:var(--muted);font-size:12px;line-height:1.6;margin-top:10px}.inventory{font-size:13px;line-height:1.8;color:#d6deec}
+@media(max-width:700px){body{padding:10px}.layout{grid-template-columns:1fr}.log{height:120px}}
+</style>
+</head>
+<body>
+<main>
+ <header class="top"><div><h1>深淵の探索者</h1><div class="sub">DUNGEON ADVENTURE — 小さなダンジョンRPG</div></div><div class="sub">移動：WASD / 矢印キー　攻撃：Space</div></header>
+ <section class="layout">
+  <div class="panel"><canvas id="game" width="640" height="448" aria-label="ダンジョンゲーム画面"></canvas>
+   <div class="dpad"><button class="up" data-move="0,-1">▲</button><button class="left" data-move="-1,0">◀</button><button class="down" data-move="0,1">▼</button><button class="right" data-move="1,0">▶</button></div>
+   <div class="actions"><button class="primary" id="attack">⚔ 攻撃 (Space)</button><button id="potion">🧪 回復薬を使う</button><button id="descend">階段を降りる</button><button id="restart">最初から</button></div>
+   <div class="help">敵に隣接して攻撃しよう。階段「▼」の上で階段を降りると次の階層へ。敵を倒すと経験値とゴールドを獲得！</div>
+  </div>
+  <aside class="panel">
+   <h2>冒険者ステータス</h2><div class="stats">
+    <div class="stat">LEVEL<b id="level">1</b></div><div class="stat">階層<b id="floor">1 F</b></div>
+    <div class="stat">HP<b id="hp">30 / 30</b><div class="bar"><span id="hpbar"></span></div></div><div class="stat">経験値<b id="xp">0 / 20</b></div>
+    <div class="stat">攻撃力<b id="atk">6</b></div><div class="stat">ゴールド<b id="gold">0 G</b></div>
+   </div>
+   <h2>持ち物</h2><div class="inventory">🧪 回復薬：<b id="potions">2</b> 個<br>🪙 ゴールド：<b id="gold2">0</b> G<br>🏆 討伐数：<b id="kills">0</b></div>
+   <h2 style="margin-top:18px">冒険ログ</h2><div class="log" id="log" aria-live="polite"><p>古びた扉の先に、暗い迷宮が広がっている……。</p></div>
+  </aside>
+ </section>
+</main>
+<script>
+(()=>{
+const cvs=document.getElementById('game'),ctx=cvs.getContext('2d'),W=16,H=11,T=40;
+let map=[],player,enemies=[],stairs,level=1,floor=1,xp=0,gold=0,potions=2,kills=0,turn=0,ended=false;
+const $=id=>document.getElementById(id);
+const rand=n=>Math.floor(Math.random()*n);
+function say(s){const p=document.createElement('p');p.textContent=s;$('log').prepend(p)}
+function stats(){ $('level').textContent=level;$('floor').textContent=floor+' F';$('hp').textContent=player.hp+' / '+player.maxHp;$('hpbar').style.width=(100*player.hp/player.maxHp)+'%';$('xp').textContent=xp+' / '+(level*20);$('atk').textContent=player.atk;$('gold').textContent=gold+' G';$('gold2').textContent=gold;$('potions').textContent=potions;$('kills').textContent=kills;$('potion').disabled=potions<=0||player.hp===player.maxHp||ended;$('attack').disabled=ended;$('descend').disabled=ended||player.x!==stairs.x||player.y!==stairs.y}
+function carve(x,y){if(x>0&&y>0&&x<W-1&&y<H-1)map[y][x]=0}
+function makeFloor(){map=Array.from({length:H},()=>Array(W).fill(1));let x=1,y=1;carve(x,y);for(let i=0;i<115;i++){const d=[[1,0],[-1,0],[0,1],[0,-1]][rand(4)];x=Math.max(1,Math.min(W-2,x+d[0]));y=Math.max(1,Math.min(H-2,y+d[1]));carve(x,y)}for(let i=0;i<7;i++){let rx=1+rand(W-2),ry=1+rand(H-2);for(let yy=ry;yy<Math.min(H-1,ry+2);yy++)for(let xx=rx;xx<Math.min(W-1,rx+3);xx++)carve(xx,yy)}
+player={x:1,y:1,hp:player?.hp??30,maxHp:player?.maxHp??30,atk:player?.atk??6};carve(1,1);
+stairs={x:W-2,y:H-2};carve(stairs.x,stairs.y);
+enemies=[];let count=3+Math.min(floor,5);for(let i=0;i<count;i++){let ex,ey,tries=0;do{ex=1+rand(W-2);ey=1+rand(H-2);tries++}while((map[ey][ex]||ex===1&&ey===1||ex===stairs.x&&ey===stairs.y||Math.abs(ex-1)+Math.abs(ey-1)<5||enemies.some(e=>e.x===ex&&e.y===ey))&&tries<200);if(tries<200)enemies.push({x:ex,y:ey,hp:8+floor*3,max:8+floor*3,atk:2+Math.floor(floor/2)})}
+draw();stats()}
+function draw(){ctx.clearRect(0,0,cvs.width,cvs.height);for(let y=0;y<H;y++)for(let x=0;x<W;x++){let px=x*T,py=y*T;ctx.fillStyle=map[y][x]?'#242c3a':'#41404a';ctx.fillRect(px,py,T,T);ctx.strokeStyle=map[y][x]?'#30394a':'#4c4b55';ctx.strokeRect(px,py,T,T);if(!map[y][x]){ctx.fillStyle='#393844';ctx.fillRect(px+4,py+4,3,3)}}ctx.font='28px serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('▼',stairs.x*T+20,stairs.y*T+20);for(const e of enemies){ctx.fillText('👾',e.x*T+20,e.y*T+19);ctx.fillStyle='#111';ctx.fillRect(e.x*T+5,e.y*T+4,30,4);ctx.fillStyle='#e35d67';ctx.fillRect(e.x*T+5,e.y*T+4,30*e.hp/e.max,4)}ctx.fillText('🧙',player.x*T+20,player.y*T+20)}
+function enemyAt(x,y){return enemies.find(e=>e.x===x&&e.y===y)}
+function move(dx,dy){if(ended)return;let nx=player.x+dx,ny=player.y+dy;if(nx<0||ny<0||nx>=W||ny>=H||map[ny][nx])return;if(enemyAt(nx,ny)){attack(dx,dy);return}player.x=nx;player.y=ny;turn++;enemyTurn();draw();stats()}
+function attack(dx=0,dy=0){if(ended)return;let targets=enemies.filter(e=>Math.abs(e.x-player.x)+Math.abs(e.y-player.y)===1);if(!targets.length){say('攻撃が届かない！');return}let e=targets[0];e.hp-=player.atk;say('敵に'+player.atk+'ダメージ！');if(e.hp<=0){enemies=enemies.filter(v=>v!==e);let gain=8+floor*3;xp+=gain;let loot=3+rand(7);gold+=loot;kills++;say('敵を倒した！ EXP '+gain+' / '+loot+' G を獲得');if(xp>=level*20){xp-=level*20;level++;player.maxHp+=5;player.hp=player.maxHp;player.atk+=2;say('レベルアップ！ 最大HPと攻撃力が上がった！')}}turn++;enemyTurn();draw();stats()}
+function enemyTurn(){for(const e of enemies){let dx=player.x-e.x,dy=player.y-e.y,dist=Math.abs(dx)+Math.abs(dy);if(dist===1){let dmg=Math.max(1,e.atk);player.hp-=dmg;say('敵の攻撃！ '+dmg+' ダメージ');if(player.hp<=0){player.hp=0;ended=true;say('力尽きてしまった……。「最初から」で再挑戦しよう。');break}}else if(dist<7){let sx=Math.sign(dx),sy=Math.sign(dy);let opts=Math.abs(dx)>Math.abs(dy)?[[sx,0],[0,sy]]:[[0,sy],[sx,0]];for(const [mx,my] of opts){let nx=e.x+mx,ny=e.y+my;if(map[ny]?.[nx]===0&&!enemyAt(nx,ny)&&!(nx===player.x&&ny===player.y)){e.x=nx;e.y=ny;break}}}}}
+function potion(){if(ended||potions<=0||player.hp===player.maxHp)return;potions--;let heal=Math.min(15,player.maxHp-player.hp);player.hp+=heal;say('回復薬を使った。HPが'+heal+'回復！');turn++;enemyTurn();draw();stats()}
+function descend(){if(ended)return;if(player.x!==stairs.x||player.y!==stairs.y){say('階段の上まで移動しよう');return}floor++;say(floor+'階へ進んだ！ 敵が強くなっている……');makeFloor()}
+function restart(){level=1;floor=1;xp=0;gold=0;potions=2;kills=0;ended=false;player={x:1,y:1,hp:30,maxHp:30,atk:6};$('log').innerHTML='<p>新たな冒険が始まった！</p>';makeFloor()}
+document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();if(k==='arrowup'||k==='w')move(0,-1);if(k==='arrowdown'||k==='s')move(0,1);if(k==='arrowleft'||k==='a')move(-1,0);if(k==='arrowright'||k==='d')move(1,0);if(k===' ')attack()});
+document.querySelectorAll('[data-move]').forEach(b=>b.addEventListener('click',()=>{const [x,y]=b.dataset.move.split(',').map(Number);move(x,y)}));
+$('attack').onclick=()=>attack();$('potion').onclick=potion;$('descend').onclick=descend;$('restart').onclick=restart;
+makeFloor();
+})();
+</script>
+</body>
+</html>
