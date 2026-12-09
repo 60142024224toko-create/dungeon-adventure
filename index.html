@@ -23,12 +23,12 @@ h2{font-size:15px;color:var(--gold);margin:4px 0 10px}.log{height:175px;overflow
 </head>
 <body>
 <main>
- <header class="top"><div><h1>深淵の探索者</h1><div class="sub">DUNGEON ADVENTURE — 小さなダンジョンRPG</div></div><div class="sub">移動：WASD / 矢印キー　攻撃：Space</div></header>
+ <header class="top"><div><h1>深淵の探索者</h1><div class="sub">DUNGEON ADVENTURE — 小さなダンジョンRPG</div></div><div class="sub">移動：WASD / 矢印キー　攻撃：Space　階段：E / Enter　回復薬：Q</div></header>
  <section class="layout">
   <div class="panel"><canvas id="game" width="640" height="448" aria-label="ダンジョンゲーム画面"></canvas>
    <div class="dpad"><button class="up" data-move="0,-1">▲</button><button class="left" data-move="-1,0">◀</button><button class="down" data-move="0,1">▼</button><button class="right" data-move="1,0">▶</button></div>
    <div class="actions"><button class="primary" id="attack">⚔ 攻撃 (Space)</button><button id="potion">🧪 回復薬を使う</button><button id="descend">階段を降りる</button><button id="restart">最初から</button></div>
-   <div class="help">敵に隣接して攻撃しよう。階段「▼」の上で階段を降りると次の階層へ。敵を倒すと経験値とゴールドを獲得！</div>
+   <div class="help">移動：WASD / 矢印キー。攻撃：Space。階段「▼」の上でE / Enter、回復薬はQキーでも使用可能。敵を倒すと経験値とゴールドを獲得！</div>
   </div>
   <aside class="panel">
    <h2>冒険者ステータス</h2><div class="stats">
@@ -72,7 +72,7 @@ function enemyTurn(){for(const e of enemies){let dx=player.x-e.x,dy=player.y-e.y
 function potion(){if(ended||potions<=0||player.hp===player.maxHp)return;potions--;let heal=Math.min(15,player.maxHp-player.hp);player.hp+=heal;say('回復薬を使った。HPが'+heal+'回復！');turn++;enemyTurn();draw();stats()}
 function descend(){if(ended)return;if(player.x!==stairs.x||player.y!==stairs.y){say('階段の上まで移動しよう');return}floor++;say(floor+'階へ進んだ！ 敵が強くなっている……');makeFloor()}
 function restart(){level=1;floor=1;xp=0;gold=0;potions=2;kills=0;ended=false;player={x:1,y:1,hp:30,maxHp:30,atk:6};$('log').innerHTML='<p>新たな冒険が始まった！</p>';makeFloor()}
-document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();if(k==='arrowup'||k==='w')move(0,-1);if(k==='arrowdown'||k==='s')move(0,1);if(k==='arrowleft'||k==='a')move(-1,0);if(k==='arrowright'||k==='d')move(1,0);if(k===' ')attack()});
+document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' ','e','q'].includes(k))e.preventDefault();if(k==='arrowup'||k==='w')move(0,-1);if(k==='arrowdown'||k==='s')move(0,1);if(k==='arrowleft'||k==='a')move(-1,0);if(k==='arrowright'||k==='d')move(1,0);if(k===' ')attack();if(k==='e'||k==='enter')descend();if(k==='q')potion()});
 document.querySelectorAll('[data-move]').forEach(b=>b.addEventListener('click',()=>{const [x,y]=b.dataset.move.split(',').map(Number);move(x,y)}));
 $('attack').onclick=()=>attack();$('potion').onclick=potion;$('descend').onclick=descend;$('restart').onclick=restart;
 makeFloor();
